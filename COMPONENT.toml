@@ -1,0 +1,5 @@
+[component]
+name = "SigmaOS-craft-light"
+version = "0.1.0"
+category = "craft"
+description = "Craft RAW photo development and lighting studio for SigmaOS"
