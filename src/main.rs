@@ -10,10 +10,13 @@ use std::env;
 use std::path::PathBuf;
 use std::process::{exit, Command};
 
-const CANDIDATES: &[&str] = &["darktable","rawtherapee","darktable-cli"];
+const CANDIDATES: &[&str] = &["darktable", "rawtherapee", "darktable-cli"];
 
 #[derive(Parser)]
-#[command(name = "sigmaos-craft-light", about = "Craft photo editing for SigmaOS")]
+#[command(
+    name = "sigmaos-craft-light",
+    about = "Craft photo editing for SigmaOS"
+)]
 struct Cli {
     #[command(subcommand)]
     cmd: Commands,
@@ -60,7 +63,10 @@ fn main() {
         Commands::Status => match pick(None) {
             Some(p) => println!("sigmaos-craft-light: ready — using {}", p.display()),
             None => {
-                eprintln!("sigmaos-craft-light: no backing application found; install one of: {}", CANDIDATES.join(", "));
+                eprintln!(
+                    "sigmaos-craft-light: no backing application found; install one of: {}",
+                    CANDIDATES.join(", ")
+                );
                 exit(1);
             }
         },
