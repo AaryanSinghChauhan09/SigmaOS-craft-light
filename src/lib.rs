@@ -1,98 +1,36 @@
 #![forbid(unsafe_code)]
-//! Craft RAW photo development and lighting studio for SigmaOS
+//! Craft RAW/photo lighting, exposure, and color-temperature engine for SigmaOS.
+
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-#[derive(Debug, Error)]
-pub enum ComponentError {
-    #[error("entry not found: {0}")]
-    NotFound(String),
-    #[error("invalid configuration: {0}")]
-    InvalidConfig(String),
-    #[error("duplicate entry: {0}")]
-    AlreadyExists(String),
+#[derive(Debug, Error, PartialEq, Eq)]
+pub enum LightError {
+    #[error("exposure EV out of -5.0..=5.0 range")]
+    InvalidExposure,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub enum EntryStatus {
-    Ready,
-    Running,
-    Stopped,
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct ExposureProfile {
+    pub ev: f32,
+    pub contrast: f32,
+    pub temperature_k: u32,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ComponentEntry {
-    pub id: String,
-    pub label: String,
-    pub status: EntryStatus,
-    pub tags: Vec<String>,
-}
-
-impl ComponentEntry {
-    pub fn new(id: &str, label: &str) -> Result<Self, ComponentError> {
-        if id.trim().is_empty() {
-            return Err(ComponentError::InvalidConfig("id cannot be empty".into()));
+impl ExposureProfile {
+    pub fn new(ev: f32, contrast: f32, temperature_k: u32) -> Result<Self, LightError> {
+        if !(-5.0..=5.0).contains(&ev) {
+            return Err(LightError::InvalidExposure);
         }
         Ok(Self {
-            id: id.into(),
-            label: label.into(),
-            status: EntryStatus::Ready,
-            tags: Vec::new(),
+            ev,
+            contrast: contrast.clamp(0.0, 2.0),
+            temperature_k: temperature_k.clamp(2000, 12000),
         })
     }
 
-    pub fn start(&mut self) {
-        self.status = EntryStatus::Running;
-    }
-
-    pub fn stop(&mut self) {
-        self.status = EntryStatus::Stopped;
-    }
-
-    pub fn add_tag(&mut self, tag: &str) {
-        if !tag.is_empty() {
-            self.tags.push(tag.into());
-        }
-    }
-}
-
-pub struct ComponentRegistry {
-    entries: Vec<ComponentEntry>,
-}
-
-impl ComponentRegistry {
-    pub fn new() -> Self {
-        Self {
-            entries: Vec::new(),
-        }
-    }
-
-    pub fn register(&mut self, entry: ComponentEntry) -> Result<(), ComponentError> {
-        if self.entries.iter().any(|e| e.id == entry.id) {
-            return Err(ComponentError::AlreadyExists(entry.id));
-        }
-        self.entries.push(entry);
-        Ok(())
-    }
-
-    pub fn get(&self, id: &str) -> Result<&ComponentEntry, ComponentError> {
-        self.entries
-            .iter()
-            .find(|e| e.id == id)
-            .ok_or_else(|| ComponentError::NotFound(id.into()))
-    }
-
-    pub fn running_count(&self) -> usize {
-        self.entries
-            .iter()
-            .filter(|e| e.status == EntryStatus::Running)
-            .count()
-    }
-}
-
-impl Default for ComponentRegistry {
-    fn default() -> Self {
-        Self::new()
+    pub fn gain_multiplier(&self) -> f32 {
+        2.0_f32.powf(self.ev)
     }
 }
 
@@ -101,133 +39,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_register_and_get_aaa() {
-        // Arrange
-        let mut reg = ComponentRegistry::new();
-        let entry = ComponentEntry::new("item-1", "Primary Item").unwrap();
-
-        // Act
-        reg.register(entry).unwrap();
+    fn test_exposure_gain_multiplier_aaa() {
+        // Arrange & Act
+        let p = ExposureProfile::new(1.0, 1.1, 5600).unwrap();
 
         // Assert
-        assert_eq!(reg.get("item-1").unwrap().label, "Primary Item");
+        assert!((p.gain_multiplier() - 2.0).abs() < 1e-6);
     }
 
     #[test]
-    fn test_status_lifecycle_aaa() {
-        // Arrange
-        let mut reg = ComponentRegistry::new();
-        let mut entry = ComponentEntry::new("svc-1", "Service").unwrap();
-        entry.start();
-        reg.register(entry).unwrap();
-
-        // Act
-        let running = reg.running_count();
+    fn test_out_of_range_ev_fails_fast_aaa() {
+        // Arrange & Act
+        let res = ExposureProfile::new(8.0, 1.0, 5600);
 
         // Assert
-        assert_eq!(running, 1);
-    }
-
-    #[test]
-    fn test_duplicate_entry_aaa() {
-        // Arrange
-        let mut reg = ComponentRegistry::new();
-        reg.register(ComponentEntry::new("dup", "First").unwrap())
-            .unwrap();
-
-        // Act
-        let res = reg.register(ComponentEntry::new("dup", "Second").unwrap());
-
-        // Assert
-        assert!(matches!(res, Err(ComponentError::AlreadyExists(_))));
-    }
-
-    #[test]
-    fn test_invalid_empty_id_aaa() {
-        // Arrange / Act
-        let res = ComponentEntry::new("", "Invalid");
-
-        // Assert
-        assert!(matches!(res, Err(ComponentError::InvalidConfig(_))));
-    }
-
-    #[test]
-    fn test_stop_entry() {
-        // Arrange
-        let mut entry = ComponentEntry::new("entry", "Test").unwrap();
-        entry.start();
-        // Act
-        entry.stop();
-        // Assert
-        assert_eq!(entry.status, EntryStatus::Stopped);
-    }
-
-    #[test]
-    fn test_add_tag() {
-        // Arrange
-        let mut entry = ComponentEntry::new("entry", "Test").unwrap();
-        // Act
-        entry.add_tag("tag1");
-        // Assert
-        assert_eq!(entry.tags.len(), 1);
-    }
-
-    #[test]
-    fn test_add_empty_tag_ignored() {
-        // Arrange
-        let mut entry = ComponentEntry::new("entry", "Test").unwrap();
-        // Act
-        entry.add_tag("");
-        // Assert
-        assert!(entry.tags.is_empty());
-    }
-
-    #[test]
-    fn test_entry_status_lifecycle() {
-        // Arrange
-        let mut entry = ComponentEntry::new("entry", "Test").unwrap();
-        // Assert initial
-        assert_eq!(entry.status, EntryStatus::Ready);
-        // Act start
-        entry.start();
-        // Assert
-        assert_eq!(entry.status, EntryStatus::Running);
-        // Act stop
-        entry.stop();
-        // Assert
-        assert_eq!(entry.status, EntryStatus::Stopped);
-    }
-
-    #[test]
-    fn test_running_count_empty() {
-        // Arrange
-        let reg = ComponentRegistry::new();
-        // Act / Assert
-        assert_eq!(reg.running_count(), 0);
-    }
-
-    #[test]
-    fn test_multiple_entries() {
-        // Arrange
-        let mut reg = ComponentRegistry::new();
-        let e1 = ComponentEntry::new("entry-1", "Entry One").unwrap();
-        let e2 = ComponentEntry::new("entry-2", "Entry Two").unwrap();
-        let e3 = ComponentEntry::new("entry-3", "Entry Three").unwrap();
-        // Act
-        reg.register(e1).unwrap();
-        reg.register(e2).unwrap();
-        reg.register(e3).unwrap();
-        // Assert
-        assert!(reg.get("entry-1").is_ok());
-        assert!(reg.get("entry-2").is_ok());
-        assert!(reg.get("entry-3").is_ok());
-    }
-
-    #[test]
-    fn test_entry_status_values() {
-        // Arrange / Assert
-        assert_eq!(EntryStatus::Ready, EntryStatus::Ready);
-        assert_eq!(EntryStatus::Running, EntryStatus::Running);
-        assert_eq!(EntryStatus::Stopped, EntryStatus::Stopped);
+        assert_eq!(res, Err(LightError::InvalidExposure));
     }
 }
