@@ -1,6 +1,6 @@
 ---
 name: sigmaos-craft-light-maintenance
-description: Maintain SigmaOS-craft-light (system): Craft RAW photo development and lighting studio for SigmaOS
+description: "Maintain SigmaOS-craft-light (system): Craft RAW photo development and lighting studio for SigmaOS"
 ---
 
 # SigmaOS-craft-light Maintenance & Parity Skill
