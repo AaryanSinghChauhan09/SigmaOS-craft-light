@@ -1,0 +1,1 @@
+**SigmaOS-craft-light** · [Repository](https://github.com/AaryanSinghChauhan09/SigmaOS-craft-light) · [Issues](https://github.com/AaryanSinghChauhan09/SigmaOS-craft-light/issues) · [SigmaOS Wiki](https://github.com/AaryanSinghChauhan09/SigmaOS/wiki)
